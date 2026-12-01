@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Server systems now handle clients with `Disabled`: their messages are received, and sending to or disconnecting one no longer panics.
+
 ## [0.21.0] - 2026-10-31
 
 ### Changed
