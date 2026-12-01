@@ -296,7 +296,12 @@ fn disabled_client_message() {
     }
 
     setup(&mut server_app, &mut client_app);
-    disable_client(&mut server_app);
+    let (client, _) = server_app
+        .world_mut()
+        .query::<(Entity, &ConnectedClient)>()
+        .single(server_app.world())
+        .unwrap();
+    server_app.world_mut().entity_mut(client).insert(Disabled);
 
     client_app.world_mut().write_message(Test);
 
@@ -324,7 +329,12 @@ fn disabled_client_independent_message() {
     }
 
     setup(&mut server_app, &mut client_app);
-    let client = disable_client(&mut server_app);
+    let (client, _) = server_app
+        .world_mut()
+        .query::<(Entity, &ConnectedClient)>()
+        .single(server_app.world())
+        .unwrap();
+    server_app.world_mut().entity_mut(client).insert(Disabled);
 
     server_app.world_mut().write_message(ToClients {
         targets: SendTargets::Single(client.into()),
@@ -353,7 +363,12 @@ fn disabled_client_disconnect() {
     }
 
     setup(&mut server_app, &mut client_app);
-    disable_client(&mut server_app);
+    let (client, _) = server_app
+        .world_mut()
+        .query::<(Entity, &ConnectedClient)>()
+        .single(server_app.world())
+        .unwrap();
+    server_app.world_mut().entity_mut(client).insert(Disabled);
 
     client_app
         .world_mut()
@@ -370,16 +385,6 @@ fn disabled_client_disconnect() {
 
     let renet_server = server_app.world().resource::<RenetServer>();
     assert_eq!(renet_server.connected_clients(), 0);
-}
-
-/// Pauses replication for the only client.
-fn disable_client(server_app: &mut App) -> Entity {
-    let mut clients = server_app
-        .world_mut()
-        .query_filtered::<Entity, With<ConnectedClient>>();
-    let client = clients.single(server_app.world()).unwrap();
-    server_app.world_mut().entity_mut(client).insert(Disabled);
-    client
 }
 
 fn setup(server_app: &mut App, client_app: &mut App) {
