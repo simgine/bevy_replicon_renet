@@ -1,4 +1,7 @@
-use bevy::prelude::*;
+use bevy::{
+    ecs::{entity_disabling::Disabled, query::Allow},
+    prelude::*,
+};
 #[cfg(feature = "renet_netcode")]
 use bevy_renet::netcode::NetcodeServerPlugin;
 #[cfg(feature = "renet_steam")]
@@ -93,7 +96,7 @@ fn receive_packets(
     channels: Res<RepliconChannels>,
     mut server: ResMut<RenetServer>,
     mut messages: ResMut<ServerMessages>,
-    mut clients: Query<(Entity, &NetworkId, &mut ConnectedClientStats)>,
+    mut clients: Query<(Entity, &NetworkId, &mut ConnectedClientStats), Allow<Disabled>>,
 ) {
     for (client_entity, network_id, mut stats) in &mut clients {
         for channel_id in 0..channels.client_channels().len() as u8 {
@@ -119,7 +122,7 @@ fn receive_packets(
 fn send_packets(
     mut server: ResMut<RenetServer>,
     mut messages: ResMut<ServerMessages>,
-    clients: Query<&NetworkId>,
+    clients: Query<&NetworkId, Allow<Disabled>>,
 ) {
     for (client_entity, channel_id, message) in messages.drain_sent() {
         trace!(
@@ -149,7 +152,7 @@ fn disconnect_by_request(
 fn disconnect_client(
     remove: On<Remove<ConnectedClient>>,
     server: Option<ResMut<RenetServer>>,
-    clients: Query<&NetworkId>,
+    clients: Query<&NetworkId, Allow<Disabled>>,
 ) {
     if let Some(mut server) = server {
         debug!("disconnecting despawned client `{}`", remove.entity);

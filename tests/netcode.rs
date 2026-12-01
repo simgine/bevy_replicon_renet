@@ -3,7 +3,11 @@ use std::{
     time::SystemTime,
 };
 
-use bevy::{prelude::*, state::app::StatesPlugin};
+use bevy::{
+    ecs::{entity_disabling::Disabled, query::Allow},
+    prelude::*,
+    state::app::StatesPlugin,
+};
 use bevy_renet::{
     RenetClient, RenetServer,
     netcode::{
@@ -274,6 +278,113 @@ fn client_message() {
 
     let messages = server_app.world().resource::<Messages<FromClient<Test>>>();
     assert_eq!(messages.len(), 1);
+}
+
+#[test]
+fn disabled_client_message() {
+    let mut server_app = App::new();
+    let mut client_app = App::new();
+    for app in [&mut server_app, &mut client_app] {
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            RepliconPlugins.set(ServerPlugin::new(PostUpdate)),
+            RepliconRenetPlugins,
+        ))
+        .add_client_message::<Test>(Channel::Ordered)
+        .finish();
+    }
+
+    setup(&mut server_app, &mut client_app);
+    let (client, _) = server_app
+        .world_mut()
+        .query::<(Entity, &ConnectedClient)>()
+        .single(server_app.world())
+        .unwrap();
+    server_app.world_mut().entity_mut(client).insert(Disabled);
+
+    client_app.world_mut().write_message(Test);
+
+    client_app.update();
+    server_app.update();
+
+    let messages = server_app.world().resource::<Messages<FromClient<Test>>>();
+    assert_eq!(messages.len(), 1);
+}
+
+#[test]
+fn disabled_client_independent_message() {
+    let mut server_app = App::new();
+    let mut client_app = App::new();
+    for app in [&mut server_app, &mut client_app] {
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            RepliconPlugins.set(ServerPlugin::new(PostUpdate)),
+            RepliconRenetPlugins,
+        ))
+        .add_server_message::<Test>(Channel::Ordered)
+        .make_message_independent::<Test>()
+        .finish();
+    }
+
+    setup(&mut server_app, &mut client_app);
+    let (client, _) = server_app
+        .world_mut()
+        .query::<(Entity, &ConnectedClient)>()
+        .single(server_app.world())
+        .unwrap();
+    server_app.world_mut().entity_mut(client).insert(Disabled);
+
+    server_app.world_mut().write_message(ToClients {
+        targets: SendTargets::Single(client.into()),
+        message: Test,
+    });
+
+    server_app.update();
+    client_app.update();
+
+    let messages = client_app.world().resource::<Messages<Test>>();
+    assert_eq!(messages.len(), 1);
+}
+
+#[test]
+fn disabled_client_disconnect() {
+    let mut server_app = App::new();
+    let mut client_app = App::new();
+    for app in [&mut server_app, &mut client_app] {
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            RepliconPlugins.set(ServerPlugin::new(PostUpdate)),
+            RepliconRenetPlugins,
+        ))
+        .finish();
+    }
+
+    setup(&mut server_app, &mut client_app);
+    let (client, _) = server_app
+        .world_mut()
+        .query::<(Entity, &ConnectedClient)>()
+        .single(server_app.world())
+        .unwrap();
+    server_app.world_mut().entity_mut(client).insert(Disabled);
+
+    client_app
+        .world_mut()
+        .resource_mut::<RenetClient>()
+        .disconnect();
+
+    client_app.update();
+    server_app.update();
+
+    let mut clients = server_app
+        .world_mut()
+        .query_filtered::<Entity, (With<ConnectedClient>, Allow<Disabled>)>();
+    assert_eq!(clients.iter(server_app.world()).count(), 0);
+
+    let renet_server = server_app.world().resource::<RenetServer>();
+    assert_eq!(renet_server.connected_clients(), 0);
 }
 
 fn setup(server_app: &mut App, client_app: &mut App) {
